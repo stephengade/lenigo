@@ -69,6 +69,12 @@ export function InvitePanel({
   const [result, setResult] = useState<{ url: string; emailed: boolean; emailError?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
+  // The list comes from the server and router.refresh() brings in changes, but that refresh can be cancelled
+  // (seen live: the request was aborted and the list stayed at 0 until a reload). So add and remove rows here
+  // too. Server rows win once the refresh arrives.
+  const [added, setAdded] = useState<ActiveInvite[]>([]);
+  const [gone, setGone] = useState<string[]>([]);
+  const shown = [...added.filter((a) => !invites.some((i) => i.id === a.id)), ...invites].filter((i) => !gone.includes(i.id));
 
   const create = form.handleSubmit((body) => {
     start(async () => {
@@ -84,6 +90,21 @@ export function InvitePanel({
       if (error) return void toast.error(apiError(error));
       setResult(data);
       setCopied(false);
+      const level = canPlace && track ? track.levels.find((l) => l.tier === tier) : undefined;
+      setAdded((prev) => [
+        {
+          id: data.id,
+          email: body.email,
+          role,
+          uses: 0,
+          maxUses: body.email ? 1 : body.maxUses,
+          expiresAt: new Date(Date.now() + body.expiresInDays * 86_400_000).toISOString(),
+          expired: false,
+          createdBy: null,
+          placement: canPlace && track ? `${track.title} (${level?.title ?? "first level"})` : null,
+        },
+        ...prev,
+      ]);
       if (mode === "email") {
         if (data.emailed) toast.success(`Invite emailed to ${body.email}`);
         else toast.warning("Invite created, but the email didn't send. Share the link instead.");
@@ -254,16 +275,16 @@ export function InvitePanel({
       </form>
 
       <div>
-        <h3 className="mb-3 text-xs font-medium text-muted-foreground">Pending invites · {invites.length}</h3>
-        {invites.some((i) => i.email) ? (
+        <h3 className="mb-3 text-xs font-medium text-muted-foreground">Pending invites · {shown.length}</h3>
+        {shown.some((i) => i.email) ? (
           <p className="mb-3 text-xs text-muted-foreground">Resend emails a fresh invite; the old link and email button stop working.</p>
         ) : null}
-        {invites.length === 0 ? (
+        {shown.length === 0 ? (
           <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">No pending invites.</p>
         ) : (
           <ul className="divide-y divide-border rounded-2xl bg-card shadow-card ring-1 ring-foreground/5">
-            {invites.map((inv) => (
-              <InviteRow key={inv.id} invite={inv} scope={scope} />
+            {shown.map((inv) => (
+              <InviteRow key={inv.id} invite={inv} scope={scope} onRevoked={() => setGone((g) => [...g, inv.id])} />
             ))}
           </ul>
         )}
@@ -272,7 +293,7 @@ export function InvitePanel({
   );
 }
 
-function InviteRow({ invite, scope }: { invite: ActiveInvite; scope: InviteScope }) {
+function InviteRow({ invite, scope, onRevoked }: { invite: ActiveInvite; scope: InviteScope; onRevoked: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [resending, startResend] = useTransition();
@@ -306,6 +327,7 @@ function InviteRow({ invite, scope }: { invite: ActiveInvite; scope: InviteScope
           : await c({ space: scope.spaceSlug }).invites({ inviteId: invite.id }).delete();
       if (error) return void toast.error(apiError(error));
       toast.success("Invite revoked");
+      onRevoked();
       router.refresh();
     });
   }
