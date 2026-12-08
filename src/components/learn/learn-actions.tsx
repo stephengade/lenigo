@@ -10,6 +10,8 @@ import { useZodForm } from "@/components/use-zod-form";
 import { projectSchema } from "@/lib/schemas";
 import { spaceApi, useApiAction } from "@/components/use-api-action";
 import { cn } from "@/lib/utils";
+import { useHome } from "@/components/home-context";
+import { spaceBase } from "@/lib/paths";
 
 /** Pick one option inside a level (e.g. React + Next.js or Vue + Nuxt). */
 export function BranchPicker({
@@ -61,6 +63,7 @@ export function BranchPicker({
 
 export function StartPlacementButton({ c, s, trackId }: { c: string; s: string; trackId: string }) {
   const router = useRouter();
+  const home = useHome();
   const { pending, run } = useApiAction();
   return (
     <Button
@@ -68,7 +71,7 @@ export function StartPlacementButton({ c, s, trackId }: { c: string; s: string; 
       disabled={pending}
       onClick={() => {
         if (!confirm("The quiz is timed and starts now. You can take the test once every 30 days. Ready?")) return;
-        run(() => spaceApi(c, s).tracks({ id: trackId }).placement.post(), { onDone: (d) => router.push(`/c/${c}/${s}/placement/${d.id}`), refresh: false });
+        run(() => spaceApi(c, s).tracks({ id: trackId }).placement.post(), { onDone: (d) => router.push(`${spaceBase(home, c, s)}/placement/${d.id}`), refresh: false });
       }}
     >
       {pending ? <Loader2 className="animate-spin" /> : <Rocket />} Start the placement test

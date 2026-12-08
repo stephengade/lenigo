@@ -14,6 +14,8 @@ import { parseDriveId, parseYouTubeId } from "@/lib/video";
 import { spaceApi, useApiAction } from "@/components/use-api-action";
 import { LEVEL_LABEL, LEVELS, type LevelTier } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { useHome } from "@/components/home-context";
+import { spaceBase } from "@/lib/paths";
 
 type Scope = { c: string; s: string };
 
@@ -21,6 +23,7 @@ type Scope = { c: string; s: string };
 
 export function CreateTrackDialog({ c, s }: Scope) {
   const router = useRouter();
+  const home = useHome();
   const [open, setOpen] = useState(false);
   const { pending, run } = useApiAction();
   const form = useZodForm(trackSchema, { title: "", description: "" });
@@ -39,7 +42,7 @@ export function CreateTrackDialog({ c, s }: Scope) {
               success: "Track created with three levels",
               onDone: (d) => {
                 setOpen(false);
-                router.push(`/c/${c}/${s}/curriculum/${d.id}`);
+                router.push(`${spaceBase(home, c, s)}/curriculum/${d.id}`);
               },
             }),
           )}
@@ -286,6 +289,7 @@ export function AddBranchForm({ c, s, levelId }: Scope & { levelId: string }) {
 
 export function AddModuleForm({ c, s, levelId, branches }: Scope & { levelId: string; branches: { id: string; title: string }[] }) {
   const router = useRouter();
+  const home = useHome();
   const { pending, run } = useApiAction();
   const form = useZodForm(addModuleSchema, { title: "", branchId: "" });
   const error = form.formState.errors.title?.message;
@@ -296,7 +300,7 @@ export function AddModuleForm({ c, s, levelId, branches }: Scope & { levelId: st
       onSubmit={form.handleSubmit((v) =>
         run(() => spaceApi(c, s).levels({ id: levelId }).modules.post(v), {
           success: "Module added",
-          onDone: (d) => router.push(`/c/${c}/${s}/curriculum/modules/${d.id}`),
+          onDone: (d) => router.push(`${spaceBase(home, c, s)}/curriculum/modules/${d.id}`),
         }),
       )}
     >

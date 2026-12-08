@@ -11,6 +11,8 @@ import { guard, pageSpaceRole } from "@/server/auth/guards";
 import { getPlacementAttempt } from "@/server/services/placement";
 import { PLACEMENT } from "@/lib/placement";
 import { space as rules } from "@/lib/permissions";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 export const metadata = { title: "Placement test" };
 
@@ -28,7 +30,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ comm
   const access = await pageSpaceRole(c, s, () => true);
   const { attempt, track, learner, isOwner, questions } = await guard(() => getPlacementAttempt(access, attemptId));
   const [label, tone] = STATUS[attempt.status];
-  const base = `/c/${c}/${s}`;
+  const base = spaceBase(await getHome(), c, s);
 
   return (
     <div className="max-w-3xl space-y-6">

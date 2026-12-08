@@ -19,6 +19,8 @@ import { getTrackEditor } from "@/server/services/curriculum";
 import { MIN_BANK } from "@/server/services/placement";
 import { LEVEL_LABEL, space as rules } from "@/lib/permissions";
 import { PLACEMENT } from "@/lib/placement";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 export const metadata = { title: "Edit track" };
 
@@ -32,7 +34,7 @@ export default async function TrackEditorPage({ params }: { params: Promise<{ co
     ? placementOptions.map((o) => ({ title: o.title, n: shared + placementQuestions.filter((q) => q.branchId === o.id).length }))
     : [{ title: null, n: shared }];
   const bankReady = pools.every((p) => p.n >= MIN_BANK);
-  const base = `/c/${c}/${s}`;
+  const base = spaceBase(await getHome(), c, s);
 
   return (
     <div className="space-y-6">
@@ -136,7 +138,7 @@ export default async function TrackEditorPage({ params }: { params: Promise<{ co
   );
 }
 
-function ModuleList({
+async function ModuleList({
   c,
   s,
   title,
@@ -149,6 +151,7 @@ function ModuleList({
   hint: string;
   modules: { id: string; title: string; isPublished: boolean; resourceCount: number; checkpointCount: number; projectBriefMd: string | null }[];
 }) {
+  const base = spaceBase(await getHome(), c, s);
   return (
     <div className="mt-2 first:mt-0">
       <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -163,7 +166,7 @@ function ModuleList({
             <li key={m.id} className="flex items-center gap-2 px-2 py-2">
               <MoveButtons c={c} s={s} kind="module" id={m.id} first={i === 0} last={i === modules.length - 1} />
               {m.isPublished ? <CircleCheck className="size-4 text-mint" /> : <CircleDashed className="size-4 text-muted-foreground" />}
-              <Link href={`/c/${c}/${s}/curriculum/modules/${m.id}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline">
+              <Link href={`${base}/curriculum/modules/${m.id}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline">
                 {m.title}
               </Link>
               <span className="hidden text-xs text-muted-foreground sm:inline">

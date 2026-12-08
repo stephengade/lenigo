@@ -6,6 +6,8 @@ import { RoleBadge } from "@/components/role-badge";
 import { JoinSpaceButton } from "@/components/community/join-space-button";
 import { pageSpace, titleNames } from "@/server/auth/guards";
 import { getCommunityHub } from "@/server/services/communities";
+import { getHome } from "@/server/home";
+import { communityHref, spaceBase } from "@/lib/paths";
 
 export async function generateMetadata({ params }: { params: Promise<{ community: string; space: string }> }) {
   const { community, space } = await params;
@@ -25,14 +27,15 @@ export default async function SpaceLayout({
   const { community: communitySlug, space: spaceSlug } = await params;
   const access = await pageSpace(communitySlug, spaceSlug);
   const { community, space, spaceRole, user } = access;
-  const base = `/c/${community.slug}/${space.slug}`;
+  const home = await getHome();
+  const base = spaceBase(home, community.slug, space.slug);
 
   // Visible but not joined (OPEN space): show a join gate instead of the space.
   if (!spaceRole) {
     return (
       <div className="min-h-dvh">
         <TopBar user={user}>
-          <Link href={`/c/${community.slug}`} className="truncate text-sm font-semibold hover:underline">
+          <Link href={communityHref(home, community.slug)} className="truncate text-sm font-semibold hover:underline">
             {community.name}
           </Link>
         </TopBar>
@@ -59,7 +62,7 @@ export default async function SpaceLayout({
   return (
     <div className="min-h-dvh">
       <TopBar user={user}>
-        <Link href={`/c/${community.slug}`} className="hidden truncate text-sm text-muted-foreground hover:text-foreground sm:inline">
+        <Link href={communityHref(home, community.slug)} className="hidden truncate text-sm text-muted-foreground hover:text-foreground sm:inline">
           {community.name}
         </Link>
         <span className="hidden text-border sm:inline" aria-hidden>

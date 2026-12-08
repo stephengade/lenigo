@@ -1089,6 +1089,127 @@ check("ada@gmail is refused before anything is sent (400)", (await otp({ email: 
 const unknown = await otp({ email: "nobody@example.test" });
 check("an unknown address is told plainly (404)", unknown.status === 404 && /don't have an account/.test(((await unknown.json()) as { error: string }).error));
 
+{
+console.log("\nCustom domains");
+const Dom = await import("@/server/services/domains");
+const Route = await import("@/server/domain-routing");
+const { proxy } = await import("@/proxy");
+const H = await import("@/lib/hostnames");
+const setDns = (state: Record<string, Record<string, unknown>>) =>
+  fetch(process.env.VERCEL_STATE_URL!, { method: "PUT", body: JSON.stringify(state) });
+const cLead = await Acc.getCommunityAccess(pLead, "gdg-oau"); // Community Lead (OWNER) since the hand-over
+const cAdmin = await Acc.getCommunityAccess(pOwner, "gdg-oau"); // stepped down to ADMIN
+const cRoot = await Acc.getCommunityAccess(root, "gdg-oau");
+const cMgr = await Acc.getCommunityAccess(pMgr, "gdg-oau"); // Space Manager, community MEMBER
+check("roles as expected", cLead.role === "OWNER" && cAdmin.role === "ADMIN" && cMgr.role === "MEMBER" && cRoot.user.globalRole === "SUPER_ADMIN");
+
+check("input: URL and case are cleaned up", JSON.stringify(H.parseDomainInput("https://Learn.GDGOAU.com/x")) === JSON.stringify({ hostname: "learn.gdgoau.com" }));
+check("input: vercel.app refused", "error" in H.parseDomainInput("mine.vercel.app"));
+check("input: Lenigo's own domain refused", "error" in H.parseDomainInput("localhost:3000") && "error" in H.parseDomainInput("x.localhost"));
+check("input: IP address refused", "error" in H.parseDomainInput("192.168.0.1"));
+check("input: single label refused", "error" in H.parseDomainInput("intranet"));
+
+await refuses("a Space Manager can't add a domain", () => Dom.addDomain(cMgr, "learn.gdgoau.test.org"), /Only the Community Lead/);
+await refuses("a Space Manager can't read the domain settings", () => Dom.domainSettings(cMgr), /Only the Community Lead/);
+await refuses("a Space Manager can't remove a domain", () => Dom.removeDomain(cMgr), /Only the Community Lead/);
+await refuses("a domain on another Vercel project is refused", async () => {
+  await setDns({ "taken.example.org": { otherProject: true } });
+  return Dom.addDomain(cLead, "taken.example.org");
+}, /another Vercel project/);
+check("…and nothing is left behind", (await Dom.getCommunityDomain(prov.community.id)) === null);
+
+const added = (await ok("Community Lead adds learn.gdgoau.org", () => Dom.addDomain(cLead, "Learn.GDGOAU.org")))!;
+check("it starts PENDING", added?.status === "PENDING");
+const norm = (rs: { type: string; name: string; value: string }[] | undefined) => JSON.stringify((rs ?? []).map((r) => [r.type, r.name, r.value]));
+check("records: CNAME learn → Vercel's rank-1 value, plus the TXT proof", norm(added?.records) === norm([
+  { type: "CNAME", name: "learn", value: "abc123.vercel-dns-017.com" },
+  { type: "TXT", name: "_vercel", value: "vc-domain-verify=learn.gdgoau.org,abc123" },
+]), JSON.stringify(added?.records));
+await refuses("a second domain needs the first removed", () => Dom.addDomain(cAdmin, "other.gdgoau.org"), /already has a domain/);
+const [otherC] = await db.insert(S.communities).values({ slug: "other-club", name: "Other" }).returning();
+await refuses("another community can't claim the same domain", () => Dom.addDomain({ ...cRoot, community: otherC, membershipRole: null, isOverride: true }, "learn.gdgoau.org"), /already linked/);
+
+check("pending domain: Lenigo still serves /c/gdg-oau", (await Route.activeDomainFor("gdg-oau")) === null);
+const req = (url: string, init?: ConstructorParameters<typeof NextRequest>[1]) => {
+  const u = new URL(url);
+  return new NextRequest(url, { ...init, headers: { host: u.host, ...(init?.headers as Record<string, string>) } });
+};
+const pendingRes = await proxy(req("http://learn.gdgoau.org/web-development"));
+check("pending domain: pages there go back to Lenigo", pendingRes.status === 307 && pendingRes.headers.get("location") === "http://localhost:3000/c/gdg-oau");
+const pendingCheck = await proxy(req("http://learn.gdgoau.org/api/domain-check"));
+check("pending domain: only /api/domain-check passes", pendingCheck.status === 200 && !pendingCheck.headers.get("location"));
+const dc = await apiRoute.GET(new Request("http://learn.gdgoau.org/api/domain-check", { headers: { host: "learn.gdgoau.org" } }));
+check("/api/domain-check answers with that domain's id", ((await dc.json()) as { id: string }).id === added?.id);
+const dcNone = await apiRoute.GET(new Request("http://nope.example.org/api/domain-check", { headers: { host: "nope.example.org" } }));
+check("…and null for an unknown host", ((await dcNone.json()) as { id: unknown }).id === null);
+
+await setDns({ "learn.gdgoau.org": { verified: true, misconfigured: false } });
+const skipCooldown = () => db.update(S.communityDomains).set({ lastCheckedAt: null }).where(eq(S.communityDomains.id, added!.id));
+await skipCooldown();
+const cooled = await Dom.checkCommunityDomain(cAdmin);
+check("\"Check now\" right after a check returns the last result (10s cooldown)", cooled.lastCheckedAt?.getTime() === (await Dom.getCommunityDomain(prov.community.id))?.lastCheckedAt?.getTime());
+await skipCooldown();
+const noCert = (await ok("check: DNS right, not yet serving us", () => Dom.checkCommunityDomain(cAdmin)))!;
+check("…stays PENDING, says it's waiting on HTTPS", noCert?.status === "PENDING" && /HTTPS/.test(noCert?.lastError ?? ""), `${noCert?.status} ${noCert?.lastError}`);
+check("…and the TXT record is no longer listed", noCert?.records.length === 1, JSON.stringify(noCert?.records));
+await setDns({ "learn.gdgoau.org": { servesId: added!.id } });
+await skipCooldown(); // the 10s "Check now" cooldown
+const live = (await ok("check again: now it serves Lenigo", () => Dom.checkCommunityDomain(cAdmin)))!;
+check("…ACTIVE", live?.status === "ACTIVE" && !!live?.verifiedAt);
+check("…logged DOMAIN_VERIFIED", (await db.select().from(S.activityLogs).where(and(eq(S.activityLogs.entityId, added!.id), eq(S.activityLogs.actionType, "DOMAIN_VERIFIED")))).length === 1);
+check("…email links use it", (await Route.communityOrigin("gdg-oau", "http://localhost:3000")) === "https://learn.gdgoau.org");
+const linkInv2 = (await ok("a new invite link uses the domain", () => I.createCommunityInvite(cLead, "MEMBER", { maxUses: 1 })))!;
+check("…https://learn.gdgoau.org/invite/…", linkInv2.url.startsWith("https://learn.gdgoau.org/invite/"));
+
+const onLenigo = await proxy(req("http://localhost:3000/c/gdg-oau/web-development/roadmap?x=1"));
+// Outside production the redirect keeps the request's scheme and port.
+check("Lenigo → domain: /c/gdg-oau/… redirects (307, not cached forever)", onLenigo.status === 307 && onLenigo.headers.get("location") === "http://learn.gdgoau.org:3000/web-development/roadmap?x=1", onLenigo.headers.get("location") ?? "");
+const settingsStays = await proxy(req("http://localhost:3000/c/gdg-oau/settings"));
+check("…except settings, so a broken domain can always be fixed", !settingsStays.headers.get("location")?.includes("learn.gdgoau.org"));
+const otherStays = await proxy(req("http://localhost:3000/c/other-club"));
+check("…other communities are untouched", !otherStays.headers.get("location")?.includes("learn.gdgoau.org"));
+const postStays = await proxy(req("http://localhost:3000/c/gdg-oau/web-development", { method: "POST" }));
+check("…and only page loads (GET/HEAD) are redirected", !postStays.headers.get("location")?.includes("learn.gdgoau.org"));
+
+const home = await proxy(req("https://learn.gdgoau.org/"));
+check("on the domain, signed out: / asks to sign in there", home.status === 307 && home.headers.get("location") === "https://learn.gdgoau.org/login?next=%2F");
+const longForm = await proxy(req("https://learn.gdgoau.org/c/gdg-oau/web-development"));
+check("…long links go to the short form", longForm.headers.get("location") === "https://learn.gdgoau.org/web-development");
+const foreign = await proxy(req("https://learn.gdgoau.org/c/other-club"));
+check("…another community is sent to Lenigo", foreign.headers.get("location") === "http://localhost:3000/c/other-club");
+const adminThere = await proxy(req("https://learn.gdgoau.org/admin"));
+check("…so is the Global House", adminThere.headers.get("location") === "http://localhost:3000/admin");
+const loginThere = await proxy(req("https://learn.gdgoau.org/login", { headers: { "x-lenigo-home": "other-club" } }));
+check("…sign-in is served there", loginThere.status === 200);
+check("…with the community marked for the page, not what the browser claimed", loginThere.headers.get("x-middleware-request-x-lenigo-home") === "gdg-oau");
+const spoof = await proxy(req("http://localhost:3000/login", { headers: { "x-lenigo-home": "gdg-oau" } }));
+check("on Lenigo, a forged x-lenigo-home is dropped", spoof.headers.get("x-middleware-request-x-lenigo-home") === null);
+
+const otpRoute2 = await import("@/app/auth/otp/route");
+const sameSite = await otpRoute2.POST(new NextRequest("https://learn.gdgoau.org/auth/otp", { method: "POST", headers: { host: "learn.gdgoau.org", origin: "https://learn.gdgoau.org", "content-type": "application/json", "x-real-ip": "192.0.2.90" }, body: JSON.stringify({ email: "nobody2@example.test" }) }));
+check("sign-in codes work from the domain (no 'Bad origin')", sameSite.status !== 403);
+const crossSite = await otpRoute2.POST(new NextRequest("https://learn.gdgoau.org/auth/otp", { method: "POST", headers: { host: "learn.gdgoau.org", origin: "https://evil.example", "content-type": "application/json" }, body: JSON.stringify({ email: "nobody2@example.test" }) }));
+check("…and other sites are still refused (403)", crossSite.status === 403);
+
+await setDns({ "learn.gdgoau.org": { misconfigured: true, servesId: null } });
+const r1 = (await ok("daily re-check: DNS broke (1st failure)", () => Dom.recheckDomains()))!;
+check("…still live after one failure", (await Dom.getCommunityDomain(prov.community.id))?.status === "ACTIVE" && r1?.checked === 1);
+await ok("daily re-check: 2nd failure", () => Dom.recheckDomains());
+check("…two in a row: back to PENDING, redirect stops", (await Dom.getCommunityDomain(prov.community.id))?.status === "PENDING" && (await Route.activeDomainFor("gdg-oau")) === null);
+check("…logged DOMAIN_LAPSED", (await db.select().from(S.activityLogs).where(and(eq(S.activityLogs.entityId, added!.id), eq(S.activityLogs.actionType, "DOMAIN_LAPSED")))).length === 1);
+
+await ok("a Super Admin removes it", () => Dom.removeDomain(cRoot));
+check("…gone from the table", (await Dom.getCommunityDomain(prov.community.id)) === null);
+const calls = (await (await fetch(process.env.VERCEL_STATE_URL!.replace("/state", "/calls"))).json()) as string[];
+check("…and detached on Vercel", calls.includes("DELETE /v9/projects/prj_test/domains/learn.gdgoau.org"));
+check("…logged DOMAIN_REMOVED", (await db.select().from(S.activityLogs).where(and(eq(S.activityLogs.entityId, added!.id), eq(S.activityLogs.actionType, "DOMAIN_REMOVED")))).length === 1);
+const backToLenigo = await proxy(req("http://localhost:3000/c/gdg-oau/web-development"));
+check("…Lenigo serves the community again", !backToLenigo.headers.get("location")?.includes("learn.gdgoau.org"));
+const cronDomains = await import("@/app/cron/domains/route");
+check("/cron/domains is off without CRON_SECRET (404)", (await cronDomains.GET(new NextRequest("http://localhost:3000/cron/domains"))).status === 404);
+
+}
+
 console.log(`\n${pass} passed, ${failCount} failed`);
 if (failures.length) console.log("FAILURES:\n- " + failures.join("\n- "));
 process.exit(failCount ? 1 : 0);

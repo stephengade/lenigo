@@ -16,6 +16,8 @@ import {
 import { UserAvatar } from "@/components/user-avatar";
 import { RoleBadge } from "@/components/role-badge";
 import type { GlobalRole } from "@/lib/permissions";
+import { useHome } from "@/components/home-context";
+import { communitiesHref } from "@/lib/paths";
 
 export type MenuUser = {
   name: string | null;
@@ -29,6 +31,7 @@ export type MenuUser = {
 export function UserMenu({ user, showHouse }: { user: MenuUser; showHouse: boolean }) {
   const { resolvedTheme, setTheme } = useTheme();
   const router = useRouter();
+  const home = useHome();
 
   return (
     <DropdownMenu>
@@ -47,7 +50,7 @@ export function UserMenu({ user, showHouse }: { user: MenuUser; showHouse: boole
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem render={<Link href="/c" />}>
+        <DropdownMenuItem render={<Link href={communitiesHref(home)} />}>
           <LayoutGrid /> My communities
         </DropdownMenuItem>
         {user.username ? (

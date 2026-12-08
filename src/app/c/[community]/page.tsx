@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, FolderGit2, Layers, Lock, Users } from "lucide-react";
+import { ArrowUpRight, FolderGit2, Layers, Lock, Settings, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const SPACE_TONES = ["bg-lilac-soft text-lilac-foreground", "bg-sun-soft text-sun-foreground", "bg-mint-soft text-mint-foreground", "bg-rose-soft text-rose-foreground", "bg-secondary text-secondary-foreground"];
@@ -11,7 +11,9 @@ import { CreateSpaceDialog } from "@/components/community/create-space-dialog";
 import { JoinSpaceButton } from "@/components/community/join-space-button";
 import { pageCommunity, titleNames } from "@/server/auth/guards";
 import { getCommunityHub, getCommunityStats } from "@/server/services/communities";
-import { community as rules } from "@/lib/permissions";
+import { community as rules, global } from "@/lib/permissions";
+import { getHome } from "@/server/home";
+import { communityBase, spaceBase } from "@/lib/paths";
 
 export async function generateMetadata({ params }: { params: Promise<{ community: string }> }) {
   const n = await titleNames((await params).community);
@@ -23,6 +25,7 @@ export default async function CommunityHubPage({ params }: { params: Promise<{ c
   const access = await pageCommunity(slug);
   const [spaces, stats] = await Promise.all([getCommunityHub(access), getCommunityStats(access.community.id)]);
   const { community, role, user } = access;
+  const home = await getHome();
 
   return (
     <div className="min-h-dvh">
@@ -45,8 +48,13 @@ export default async function CommunityHubPage({ params }: { params: Promise<{ c
           actions={
             <>
               {rules.canViewMembers(role) ? (
-                <ButtonLink href={`/c/${community.slug}/members`} variant="outline">
+                <ButtonLink href={`${communityBase(home, community.slug)}/members`} variant="outline">
                   <Users /> Members &amp; invites
+                </ButtonLink>
+              ) : null}
+              {rules.canManageDomain(role) || global.overridesCommunities(user.globalRole) ? (
+                <ButtonLink href={`${communityBase(home, community.slug)}/settings`} variant="outline">
+                  <Settings /> Settings
                 </ButtonLink>
               ) : null}
               {rules.canCreateSpaces(role) ? <CreateSpaceDialog communitySlug={community.slug} /> : null}
@@ -69,7 +77,7 @@ export default async function CommunityHubPage({ params }: { params: Promise<{ c
           <Panel>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {spaces.map(({ space, members, mentors, effectiveRole, myRole }, i) => {
-              const href = `/c/${community.slug}/${space.slug}`;
+              const href = spaceBase(home, community.slug, space.slug);
               return (
                 <article key={space.id} className="group relative flex flex-col rounded-2xl bg-card p-5 shadow-card transition-transform hover:-translate-y-0.5">
                   <div className="flex items-start justify-between gap-3">

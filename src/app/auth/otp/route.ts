@@ -1,3 +1,4 @@
+import { fromThisSite, requestOrigin } from "@/lib/request-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -19,8 +20,7 @@ const Body = signInSchema.extend({
  */
 export async function POST(request: NextRequest) {
   // Same-origin only: another site must not be able to trigger codes to people's inboxes.
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== request.nextUrl.origin) {
+  if (!fromThisSite(request, { requireOrigin: true })) {
     return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   }
   const parsed = Body.safeParse(await request.json().catch(() => null));
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     email,
     options: {
       // Only used by the email's "open the sign-in page" link; the code itself works anywhere.
-      emailRedirectTo: invite ? `${request.nextUrl.origin}${next}` : `${request.nextUrl.origin}/login?next=${encodeURIComponent(next)}`,
+      emailRedirectTo: invite ? `${requestOrigin(request)}${next}` : `${requestOrigin(request)}/login?next=${encodeURIComponent(next)}`,
       shouldCreateUser: true,
     },
   });

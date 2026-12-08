@@ -103,6 +103,76 @@ const mail = createHttpServer((req, res) => {
 await new Promise((r) => mail.listen(0, "127.0.0.1", r));
 const mailUrl = `http://127.0.0.1:${mail.address().port}`;
 
+/* ── Fake Vercel API (custom domains) ─────────────────────────────── */
+// State per domain: { onProject, verified, misconfigured, servesId }. PUT /state merges into it, so
+// flows.mts can play the owner adding DNS records. GET /<hostname>/api/domain-check stands in for
+// fetching through the domain itself.
+const domains = new Map();
+const vercelCalls = [];
+const vercel = createHttpServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    res.setHeader("content-type", "application/json");
+    const url = new URL(req.url, "http://x");
+    if (req.method === "PUT" && url.pathname === "/state") {
+      for (const [name, patch] of Object.entries(JSON.parse(body))) domains.set(name, { ...(domains.get(name) ?? {}), ...patch });
+      return res.end("{}");
+    }
+    if (req.method === "GET" && url.pathname === "/calls") return res.end(JSON.stringify(vercelCalls));
+    const probe = url.pathname.match(/^\/([^/]+)\/api\/domain-check$/);
+    if (probe) {
+      const d = domains.get(probe[1]);
+      return d?.servesId ? res.end(JSON.stringify({ id: d.servesId })) : res.writeHead(502).end("{}");
+    }
+    if (req.headers.authorization !== "Bearer test-vercel") return res.writeHead(403).end(JSON.stringify({ error: { message: "Not authorized" } }));
+    vercelCalls.push(`${req.method} ${url.pathname}${url.search}`);
+    const apexOf = (n) => n.split(".").slice(-2).join(".");
+    const view = (n) => {
+      const d = domains.get(n);
+      return {
+        name: n,
+        apexName: apexOf(n),
+        projectId: "prj_test",
+        verified: !!d.verified,
+        verification: d.verified ? [] : [{ type: "TXT", domain: `_vercel.${apexOf(n)}`, value: `vc-domain-verify=${n},abc123`, reason: "pending_domain_verification" }],
+      };
+    };
+    let m;
+    if (req.method === "POST" && url.pathname === "/v10/projects/prj_test/domains") {
+      const { name } = JSON.parse(body);
+      const d = domains.get(name) ?? {};
+      if (d.otherProject) return res.writeHead(409).end(JSON.stringify({ error: { code: "domain_already_in_use", message: "The domain is already assigned to another Vercel project" } }));
+      if (d.onProject) return res.writeHead(409).end(JSON.stringify({ error: { message: "already exists" } }));
+      domains.set(name, { ...d, onProject: true });
+      return res.end(JSON.stringify(view(name)));
+    }
+    if ((m = url.pathname.match(/^\/v9\/projects\/prj_test\/domains\/([^/]+)(\/verify)?$/))) {
+      const name = decodeURIComponent(m[1]);
+      const d = domains.get(name);
+      if (!d?.onProject) return res.writeHead(404).end(JSON.stringify({ error: { message: "not found" } }));
+      if (req.method === "DELETE") return domains.set(name, { ...d, onProject: false }), res.end("{}");
+      if (m[2]) return d.verified ? res.end(JSON.stringify(view(name))) : res.writeHead(400).end(JSON.stringify({ error: { message: "missing_txt_record" } }));
+      return res.end(JSON.stringify(view(name)));
+    }
+    if (req.method === "GET" && (m = url.pathname.match(/^\/v6\/domains\/([^/]+)\/config$/))) {
+      const d = domains.get(decodeURIComponent(m[1])) ?? {};
+      return res.end(
+        JSON.stringify({
+          configuredBy: d.misconfigured === false ? "CNAME" : null,
+          acceptedChallenges: [],
+          misconfigured: d.misconfigured === false ? "false" : true, // Vercel's own example sends a string
+          recommendedCNAME: [{ rank: 2, value: "cname.vercel-dns.com." }, { rank: 1, value: "abc123.vercel-dns-017.com." }],
+          recommendedIPv4: [{ rank: 1, value: ["76.76.21.21"] }],
+        }),
+      );
+    }
+    res.writeHead(404).end("{}");
+  });
+});
+await new Promise((r) => vercel.listen(0, "127.0.0.1", r));
+const vercelUrl = `http://127.0.0.1:${vercel.address().port}`;
+
 /* ── Run the scenarios ────────────────────────────────────────────── */
 const env = {
   PATH: process.env.PATH,
@@ -125,6 +195,11 @@ const env = {
   EMAIL_FROM: "Lenigo <noreply@example.test>",
   SUPER_ADMIN_EMAILS: "root@example.test",
   MAIL_SINK_URL: `${mailUrl}/sent`,
+  VERCEL_TOKEN: "test-vercel",
+  VERCEL_PROJECT_ID: "prj_test",
+  VERCEL_API_URL: vercelUrl,
+  VERCEL_STATE_URL: `${vercelUrl}/state`,
+  DOMAIN_CHECK_BASE_URL: vercelUrl,
 };
 for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
 
@@ -137,5 +212,6 @@ const child = spawn(process.execPath, [tsx, "--tsconfig", join(root, "tsconfig.j
 const code = await new Promise((r) => child.on("exit", (c) => r(c ?? 1)));
 dbServer.close();
 mail.close();
+vercel.close();
 await pg.close();
 process.exit(code);

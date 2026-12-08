@@ -14,9 +14,12 @@ import { cn, slugify } from "@/lib/utils";
 import { FieldError, invalid } from "@/components/form-field";
 import { useZodForm } from "@/components/use-zod-form";
 import { createSpaceSchema } from "@/lib/schemas";
+import { useHome } from "@/components/home-context";
+import { communityBase, spaceBase } from "@/lib/paths";
 
 export function CreateSpaceDialog({ communitySlug }: { communitySlug: string }) {
   const router = useRouter();
+  const home = useHome();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   /** The slug follows the name until someone edits it by hand. */
@@ -37,7 +40,7 @@ export function CreateSpaceDialog({ communitySlug }: { communitySlug: string }) 
       if (error) return void toast.error(apiError(error));
       toast.success(`${v.name} is live`);
       setOpen(false);
-      router.push(`/c/${communitySlug}/${data.slug}`);
+      router.push(spaceBase(home, communitySlug, data.slug));
       router.refresh();
     });
   });
@@ -72,7 +75,7 @@ export function CreateSpaceDialog({ communitySlug }: { communitySlug: string }) 
           <div className="space-y-1.5">
             <Label htmlFor="space-slug">URL</Label>
             <div className="flex items-center rounded-control border border-input bg-surface pl-4 font-mono text-xs text-muted-foreground shadow-xs focus-within:border-primary focus-within:ring-4 focus-within:ring-ring/15">
-              <span className="shrink-0">/c/{communitySlug}/</span>
+              <span className="shrink-0">{communityBase(home, communitySlug)}/</span>
               <input
                 id="space-slug"
                 className="h-8 min-w-0 flex-1 bg-transparent pr-3 text-foreground outline-none"

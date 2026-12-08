@@ -10,6 +10,8 @@ import { PromoteDialog, ReviewSubmissionForm } from "@/components/review/mentor-
 import { guard, pageSpaceRole } from "@/server/auth/guards";
 import { getReviewQueue } from "@/server/services/review";
 import { LEVEL_LABEL, space as rules } from "@/lib/permissions";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 export const metadata = { title: "Review queue" };
 
@@ -17,7 +19,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ communi
   const { community: c, space: s } = await params;
   const access = await pageSpaceRole(c, s, rules.canReview);
   const q = await guard(() => getReviewQueue(access));
-  const base = `/c/${c}/${s}`;
+  const base = spaceBase(await getHome(), c, s);
   const canPromote = rules.canPromoteLevel(access.spaceRole);
 
   return (

@@ -6,6 +6,8 @@ import { CreateTrackDialog, MoveButtons } from "@/components/curriculum/editor";
 import { pageSpaceRole } from "@/server/auth/guards";
 import { listTracks } from "@/server/services/curriculum";
 import { LEVEL_LABEL, space as rules } from "@/lib/permissions";
+import { spaceBase } from "@/lib/paths";
+import { getHome } from "@/server/home";
 
 export const metadata = { title: "Curriculum" };
 
@@ -13,6 +15,7 @@ export default async function CurriculumPage({ params }: { params: Promise<{ com
   const { community: c, space: s } = await params;
   const access = await pageSpaceRole(c, s, rules.canEditCurriculum);
   const tracks = await listTracks(access.space.id);
+  const base = spaceBase(await getHome(), c, s);
 
   return (
     <div>
@@ -32,7 +35,7 @@ export default async function CurriculumPage({ params }: { params: Promise<{ com
             {tracks.map((t, i) => (
               <li key={t.id} className="flex items-center gap-3 rounded-2xl bg-card p-4 shadow-card">
                 <MoveButtons c={c} s={s} kind="track" id={t.id} first={i === 0} last={i === tracks.length - 1} />
-                <Link href={`/c/${c}/${s}/curriculum/${t.id}`} className="group flex min-w-0 flex-1 items-center gap-4">
+                <Link href={`${base}/curriculum/${t.id}`} className="group flex min-w-0 flex-1 items-center gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="font-display text-lg font-bold">{t.title}</h2>

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Inter, Rubik } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { HomeProvider } from "@/components/home-context";
+import { getHome } from "@/server/home";
 import "./globals.css";
 
 /** Body + UI text. */
@@ -15,11 +17,13 @@ export const metadata: Metadata = {
     "Structured roadmaps, hands-on projects, daily standups and mentor reviews — a learning and accountability home for tech communities.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" suppressHydrationWarning className={`${sans.variable} ${display.variable} ${mono.variable}`}>
       <body className="min-h-dvh font-sans antialiased">
-        <Providers>{children}</Providers>
+        <Providers>
+          <HomeProvider home={await getHome()}>{children}</HomeProvider>
+        </Providers>
       </body>
     </html>
   );

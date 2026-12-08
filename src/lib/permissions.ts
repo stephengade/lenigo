@@ -43,6 +43,8 @@ const COMMUNITY_RANK: Record<CommunityRole, number> = { OWNER: 3, ADMIN: 2, MEMB
 
 export const community = {
   canManageSettings: (r: CommunityRole | null) => r === "OWNER",
+  /** Link, change or remove the community's own domain. Super Admins get OWNER through the override. */
+  canManageDomain: (r: CommunityRole | null) => r === "OWNER" || r === "ADMIN",
   canCreateSpaces: (r: CommunityRole | null) => r === "OWNER" || r === "ADMIN",
   canViewMembers: (r: CommunityRole | null) => r === "OWNER" || r === "ADMIN",
   /** Owners invite Owners/Admins/Members; Admins invite Members only. */
@@ -160,8 +162,17 @@ export const MODULE_REQUIREMENTS = [
   { key: "project", label: "Ship the capstone project", hint: "A mentor reviews and scores it." },
 ] as const;
 
-/** Reserved space slugs: they would collide with community-level routes under /c/[community]/… */
+/**
+ * Reserved space slugs: they would collide with community-level routes under /c/[community]/…, or,
+ * on a community's own domain (see custom-domains.ts), with lenigo's top-level routes.
+ */
 export const RESERVED_SPACE_SLUGS = new Set([
+  "login",
+  "auth",
+  "u",
+  "c",
+  "denied",
+  "cron",
   "settings",
   "members",
   "spaces",

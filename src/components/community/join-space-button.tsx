@@ -6,6 +6,8 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, apiError } from "@/lib/api";
+import { useHome } from "@/components/home-context";
+import { spaceBase } from "@/lib/paths";
 
 export function JoinSpaceButton({
   communitySlug,
@@ -21,6 +23,7 @@ export function JoinSpaceButton({
   className?: string;
 }) {
   const router = useRouter();
+  const home = useHome();
   const [pending, start] = useTransition();
 
   return (
@@ -33,7 +36,7 @@ export function JoinSpaceButton({
           const { error } = await api.c({ community: communitySlug })({ space: spaceSlug }).join.post();
           if (error) return void toast.error(apiError(error));
           toast.success(`Welcome to ${spaceName}`);
-          router.push(`/c/${communitySlug}/${spaceSlug}`);
+          router.push(spaceBase(home, communitySlug, spaceSlug));
           router.refresh();
         })
       }

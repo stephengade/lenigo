@@ -5,6 +5,7 @@ import { LoginForm } from "./login-form";
 import { getSessionUser } from "@/server/auth/session";
 import { safeNext } from "@/lib/safe-next";
 import { env } from "@/server/env";
+import { getHome } from "@/server/home";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -66,7 +67,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               {ERRORS[error] ?? error}
             </p>
           ) : null}
-          <LoginForm next={next} github={env.AUTH_GITHUB_ENABLED} />
+          {/* GitHub sign-in returns through Supabase, which only allows listed URLs: on a community domain, codes only. */}
+          <LoginForm next={next} github={env.AUTH_GITHUB_ENABLED && !(await getHome())} />
         </div>
       </section>
     </main>

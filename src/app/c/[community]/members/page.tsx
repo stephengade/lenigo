@@ -25,6 +25,8 @@ import {
   ROLE_LABEL,
   community as rules,
 } from "@/lib/permissions";
+import { getHome } from "@/server/home";
+import { communityHref } from "@/lib/paths";
 
 export async function generateMetadata({ params }: { params: Promise<{ community: string }> }) {
   const n = await titleNames((await params).community);
@@ -43,7 +45,7 @@ export default async function CommunityMembersPage({
     searchParams,
   ]);
   const access = await pageCommunity(slug);
-  if (!rules.canViewMembers(access.role)) redirect(`/c/${slug}`);
+  if (!rules.canViewMembers(access.role)) redirect(communityHref(await getHome(), slug));
 
   const [list, invites] = await Promise.all([
     pageCommunityMembers(access.community.id, {
@@ -64,7 +66,7 @@ export default async function CommunityMembersPage({
       </TopBar>
       <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
         <ButtonLink
-          href={`/c/${slug}`}
+          href={communityHref(await getHome(), slug)}
           variant="ghost"
           size="sm"
           className="mb-4 -ml-2"

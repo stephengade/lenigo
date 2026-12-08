@@ -11,6 +11,8 @@ import { onboardingSchema } from "@/lib/schemas";
 import { spaceApi, useApiAction } from "@/components/use-api-action";
 import { INTAKE_QUESTIONS } from "@/lib/placement";
 import { cn } from "@/lib/utils";
+import { useHome } from "@/components/home-context";
+import { spaceBase } from "@/lib/paths";
 
 type TrackOption = { id: string; title: string; description: string | null; locked: string | null; stacks: { slug: string; title: string; description: string | null }[] };
 const Q = Object.fromEntries(INTAKE_QUESTIONS.map((q) => [q.key, q])) as Record<(typeof INTAKE_QUESTIONS)[number]["key"], (typeof INTAKE_QUESTIONS)[number]>;
@@ -30,6 +32,7 @@ export function OnboardingForm({
   enrolledTrackId: string | null;
 }) {
   const router = useRouter();
+  const home = useHome();
   const { pending, run } = useApiAction();
   const form = useZodForm(onboardingSchema, {
     goalTrackId: enrolledTrackId ?? initial?.goalTrackId ?? tracks.find((t) => !t.locked)?.id ?? "",
@@ -64,7 +67,7 @@ export function OnboardingForm({
         }
         return run(() => spaceApi(c, s).onboarding.post({ ...v, stack: stacks.length ? v.stack : null }), {
           success: (d) => (d.enrolled ? "You're in. Here's your roadmap." : "Answers saved"),
-          onDone: () => router.push(`/c/${c}/${s}/roadmap`),
+          onDone: () => router.push(`${spaceBase(home, c, s)}/roadmap`),
         });
       })}
     >

@@ -6,6 +6,8 @@ import { ChevronLeft } from "lucide-react";
 import { SpaceNav } from "@/components/shell/space-nav";
 import { cn } from "@/lib/utils";
 import type { SpaceRole } from "@/lib/permissions";
+import { useHome } from "@/components/home-context";
+import { communityHref, spaceBase } from "@/lib/paths";
 
 type Sibling = { id: string; name: string; slug: string };
 
@@ -31,6 +33,7 @@ export function SpaceFrame({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const home = useHome();
   const focus = pathname.startsWith(`${base}/learn/`);
 
   return (
@@ -42,7 +45,7 @@ export function SpaceFrame({
         )}
       >
         <Link
-          href={`/c/${community.slug}`}
+          href={communityHref(home, community.slug)}
           title={focus ? community.name : undefined}
           className={cn(
             "mb-4 inline-flex items-center gap-1 pt-2 text-xs font-medium text-muted-foreground hover:text-foreground",
@@ -60,7 +63,7 @@ export function SpaceFrame({
               {siblings.map((s) => (
                 <Link
                   key={s.id}
-                  href={`/c/${community.slug}/${s.slug}`}
+                  href={spaceBase(home, community.slug, s.slug)}
                   title={focus ? s.name : undefined}
                   className={cn(
                     "flex items-center gap-2.5 rounded-full py-1.5 text-sm text-muted-foreground hover:bg-card hover:text-foreground aria-[current=true]:bg-card aria-[current=true]:font-medium aria-[current=true]:text-foreground",

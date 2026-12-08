@@ -17,6 +17,8 @@ import { POINT_SOURCES } from "@/lib/points";
 import { nextLeaderboardUpdate } from "@/lib/leaderboard";
 import { cn } from "@/lib/utils";
 import { learnPath } from "@/lib/module-steps";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 // The space layout's title template only covers child pages, so this page names the space itself.
 export async function generateMetadata({ params }: { params: Promise<{ community: string; space: string }> }) {
@@ -32,7 +34,7 @@ export default async function SpaceHomePage({ params }: { params: Promise<{ comm
   if (!raw.spaceRole) return null;
   const access = raw as MemberAccess;
   const { space, user, spaceRole } = access;
-  const base = `/c/${c}/${s}`;
+  const base = spaceBase(await getHome(), c, s);
   const firstName = user.name?.split(" ")[0] ?? "there";
 
   const [{ team, learners }, tracks, roadmap, streak, standing, today] = await Promise.all([

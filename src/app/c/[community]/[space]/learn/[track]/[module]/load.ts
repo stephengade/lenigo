@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { guard, pageSpaceRole } from "@/server/auth/guards";
 import { getModuleWorkspace, moduleIdBySlug } from "@/server/services/learning";
 import { buildModuleSteps, learnPath } from "@/lib/module-steps";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 export type ModuleParams = Promise<{ community: string; space: string; track: string; module: string }>;
 export type StepParams = Promise<{ community: string; space: string; track: string; module: string; step: string }>;
@@ -16,7 +18,7 @@ export async function loadModule(params: ModuleParams) {
   const { community: c, space: s, track, module } = await params;
   const access = await pageSpaceRole(c, s, () => true);
   const w = await guard(async () => getModuleWorkspace(access, await moduleIdBySlug(access, track, module)));
-  const base = `/c/${c}/${s}`;
+  const base = spaceBase(await getHome(), c, s);
   const steps = buildModuleSteps({
     resources: w.resources,
     checkpoints: w.checkpoints,

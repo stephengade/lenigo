@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { guard, pageSpaceRole } from "@/server/auth/guards";
 import { getModuleWorkspace } from "@/server/services/learning";
 import { learnPath } from "@/lib/module-steps";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 export const metadata = { title: "Module" };
 
@@ -14,5 +16,5 @@ export default async function LegacyModulePage({ params }: { params: Promise<{ c
   const { community: c, space: s, moduleId } = await params;
   const access = await pageSpaceRole(c, s, () => true);
   const w = await guard(() => getModuleWorkspace(access, moduleId));
-  redirect(learnPath(`/c/${c}/${s}`, w.track.slug, w.module.slug));
+  redirect(learnPath(spaceBase(await getHome(), c, s), w.track.slug, w.module.slug));
 }
