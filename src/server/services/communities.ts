@@ -105,6 +105,7 @@ export async function provisionCommunity(actor: User, input: ProvisionInput) {
       actor,
       {
         communityId: community.id,
+        communitySlug: community.slug,
         spaceId: null,
         communityRole: "OWNER",
         spaceRole: null,

@@ -41,6 +41,10 @@ export const ACTION_TYPES = [
   "PROFILE_UPDATED",
   "COMMUNITY_REQUESTED",
   "COMMUNITY_REQUEST_UPDATED",
+  "DOMAIN_ADDED",
+  "DOMAIN_REMOVED",
+  "DOMAIN_VERIFIED",
+  "DOMAIN_LAPSED",
 ] as const;
 export type ActionType = (typeof ACTION_TYPES)[number];
 

@@ -42,6 +42,14 @@ function describe(item: ActivityItem): string {
       return "revoked an invite";
     case "INVITE_RESENT":
       return "resent an invite";
+    case "DOMAIN_ADDED":
+      return `added the custom domain ${m.hostname ?? ""}`;
+    case "DOMAIN_REMOVED":
+      return `removed the custom domain ${m.hostname ?? ""}`;
+    case "DOMAIN_VERIFIED":
+      return `${m.hostname ?? "A custom domain"} went live`;
+    case "DOMAIN_LAPSED":
+      return `${m.hostname ?? "A custom domain"} stopped working and was paused`;
     case "LEAD_HANDED_OVER":
       return m.steppedDown ? "handed over the Community Lead role" : "appointed a Community Lead";
     case "USER_DEACTIVATED":

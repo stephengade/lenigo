@@ -4,6 +4,8 @@ import { getSessionUser, requireUser } from "@/server/auth/session";
 import { AppError, getCommunityAccess, getSpaceAccess } from "@/server/auth/access";
 import { global } from "@/lib/permissions";
 import type { SpaceRole } from "@/lib/permissions";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 /** Turn service errors into page navigation: 404 → notFound(), 403/410 → the /denied page. */
 export async function guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -51,7 +53,7 @@ export async function pageSpace(communitySlug: string, spaceSlug: string) {
 /** For space pages that need a role (e.g. review, curriculum, team). Non-members are sent to the space home. */
 export async function pageSpaceRole(communitySlug: string, spaceSlug: string, check: (r: SpaceRole | null) => boolean) {
   const access = await pageSpace(communitySlug, spaceSlug);
-  if (!access.spaceRole) redirect(`/c/${communitySlug}/${spaceSlug}`);
+  if (!access.spaceRole) redirect(spaceBase(await getHome(), communitySlug, spaceSlug));
   if (!check(access.spaceRole)) redirect(`/denied?reason=${encodeURIComponent("Your role in this space can't open that page.")}`);
   return access as typeof access & { spaceRole: SpaceRole };
 }

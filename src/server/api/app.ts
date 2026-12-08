@@ -22,6 +22,8 @@ import { listActivity, setGlobalRole, setUserActive } from "@/server/services/ad
 import { setCommunityRequestStatus, submitCommunityRequest } from "@/server/services/community-requests";
 import { community as communityRules, global, space as spaceRules } from "@/lib/permissions";
 import { EMAIL_PATTERN } from "@/lib/validate";
+import { addDomain, checkCommunityDomain, domainIdForHost, removeDomain } from "@/server/services/domains";
+import { cleanHost } from "@/lib/hostnames";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -84,6 +86,12 @@ export const app = new Elysia({ prefix: "/api" })
   .use(authMacro)
 
   .get("/health", () => ({ ok: true, at: new Date().toISOString() }))
+  // Public: a custom-domain check fetches this through the domain to confirm it reaches Lenigo.
+  // Answers only with the id of that hostname's row (or null), which reveals nothing else.
+  .get("/domain-check", async ({ request }) => {
+    const host = cleanHost(request.headers.get("host"));
+    return { id: host ? await domainIdForHost(host) : null };
+  })
   // Public: the landing page's "Bring your community" form. Rate-limited in the service.
   .post(
     "/community-requests",
@@ -236,6 +244,33 @@ export const app = new Elysia({ prefix: "/api" })
   /* ── Community scope: /api/c/:community/… ───────────────────── */
   .group("/c/:community", { params: t.Object({ community: Slug }) }, (g) =>
     g
+      // Custom domain: Community Lead, community Admins and Super Admins only (checked in the service).
+      .post(
+        "/domain",
+        async ({ user, params, body }) => {
+          const access = await getCommunityAccess(user, params.community);
+          const row = await addDomain(access, body.hostname);
+          return { status: row.status };
+        },
+        { auth: true, body: t.Object({ hostname: t.String({ minLength: 3, maxLength: 300 }) }) },
+      )
+      .post(
+        "/domain/check",
+        async ({ user, params }) => {
+          const access = await getCommunityAccess(user, params.community);
+          const row = await checkCommunityDomain(access);
+          return { status: row.status };
+        },
+        { auth: true },
+      )
+      .delete(
+        "/domain",
+        async ({ user, params }) => {
+          const access = await getCommunityAccess(user, params.community);
+          return await removeDomain(access);
+        },
+        { auth: true },
+      )
       .post(
         "/spaces",
         async ({ user, params, body }) => {

@@ -1,3 +1,4 @@
+import { fromThisSite } from "@/lib/request-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -22,8 +23,7 @@ const Body = z.object({
  */
 export async function POST(request: NextRequest) {
   // Same-origin only: a cross-site form must not be able to drive a sign-in.
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== request.nextUrl.origin) {
+  if (!fromThisSite(request, { requireOrigin: true })) {
     return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   }
 

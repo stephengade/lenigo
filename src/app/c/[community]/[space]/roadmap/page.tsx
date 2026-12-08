@@ -14,6 +14,8 @@ import { LEVEL_LABEL, MODULE_REQUIREMENTS, space as rules } from "@/lib/permissi
 import { PLACEMENT } from "@/lib/placement";
 import { cn } from "@/lib/utils";
 import { learnPath } from "@/lib/module-steps";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 export const metadata = { title: "Roadmap" };
 
@@ -29,7 +31,7 @@ export default async function RoadmapPage({
   const access = await pageSpaceRole(c, s, () => true);
   const staff = rules.bypassesLocks(access.spaceRole);
   const { enrollments, progress, preview } = await getRoadmap(access, previewId);
-  const base = `/c/${c}/${s}`;
+  const base = spaceBase(await getHome(), c, s);
 
   if (!enrollments.length && !preview) {
     if (!staff) redirect(`${base}/onboarding`);
@@ -101,10 +103,10 @@ export default async function RoadmapPage({
   );
 }
 
-function TrackRoadmap({ c, s, p, offer }: { c: string; s: string; p: TrackProgress; offer: Awaited<ReturnType<typeof placementOffer>> | null }) {
+async function TrackRoadmap({ c, s, p, offer }: { c: string; s: string; p: TrackProgress; offer: Awaited<ReturnType<typeof placementOffer>> | null }) {
   const current = p.levels.find((l) => l.tier === (p.enrollment?.tier ?? "BEGINNER"));
   const pct = p.totals.modules ? (p.totals.complete / p.totals.modules) * 100 : 0;
-  const base = `/c/${c}/${s}`;
+  const base = spaceBase(await getHome(), c, s);
   const active = p.activeModuleId ? (p.levels.flatMap((l) => l.modules).find((m) => m.id === p.activeModuleId) ?? null) : null;
   return (
     <section className="space-y-4">
@@ -157,7 +159,7 @@ function TrackRoadmap({ c, s, p, offer }: { c: string; s: string; p: TrackProgre
   );
 }
 
-function PlacementCard({ c, s, trackId, offer }: { c: string; s: string; trackId: string; offer: Extract<Awaited<ReturnType<typeof placementOffer>>, { offered: true }> }) {
+async function PlacementCard({ c, s, trackId, offer }: { c: string; s: string; trackId: string; offer: Extract<Awaited<ReturnType<typeof placementOffer>>, { offered: true }> }) {
   const latest = offer.latest;
   const open = latest && ["QUIZ", "TASK", "AWAITING_REVIEW", "RECOMMENDED"].includes(latest.status);
   return (
@@ -176,7 +178,7 @@ function PlacementCard({ c, s, trackId, offer }: { c: string; s: string; trackId
         </p>
       </div>
       {open ? (
-        <ButtonLink href={`/c/${c}/${s}/placement/${latest.id}`} variant="secondary">
+        <ButtonLink href={`${spaceBase(await getHome(), c, s)}/placement/${latest.id}`} variant="secondary">
           Open test
         </ButtonLink>
       ) : offer.canStart ? (
@@ -242,7 +244,7 @@ const STEP_ICON = { lesson: PlayCircle, quiz: ClipboardCheck, project: Hammer } 
  * Closed, it shows progress; open, it lists the module's pages and links into the player. The
  * module the learner is on starts open.
  */
-function ModuleList({
+async function ModuleList({
   c,
   s,
   trackSlug,
@@ -258,7 +260,7 @@ function ModuleList({
   branchTitles?: { id: string; title: string }[];
 }) {
   if (!modules.length) return null;
-  const spaceBase = `/c/${c}/${s}`;
+  const spaceHref = spaceBase(await getHome(), c, s);
   return (
     <ol className="grid grid-cols-1 gap-2">
       {modules.map((m) => {
@@ -311,7 +313,7 @@ function ModuleList({
                     return (
                       <li key={st.id}>
                         {linkable ? (
-                          <Link href={learnPath(spaceBase, trackSlug, m.slug, st.path)} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-card">
+                          <Link href={learnPath(spaceHref, trackSlug, m.slug, st.path)} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-card">
                             {row}
                           </Link>
                         ) : (
@@ -324,7 +326,7 @@ function ModuleList({
                 {state === "locked" ? (
                   <p className="text-xs text-muted-foreground">Finish the module before this one to unlock it.</p>
                 ) : (
-                  <ButtonLink href={learnPath(spaceBase, trackSlug, m.slug)} size="sm" variant={state === "done" ? "outline" : "default"}>
+                  <ButtonLink href={learnPath(spaceHref, trackSlug, m.slug)} size="sm" variant={state === "done" ? "outline" : "default"}>
                     {state === "done" ? "Review module" : started ? "Continue" : "Start module"} <ArrowRight />
                   </ButtonLink>
                 )}

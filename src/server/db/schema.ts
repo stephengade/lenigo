@@ -148,6 +148,41 @@ export const communities = pgTable(
   (t) => [uniqueIndex("communities_slug_key").on(t.slug)],
 ).enableRLS();
 
+export const domainStatus = pgEnum("domain_status", ["PENDING", "ACTIVE"]);
+
+/**
+ * A community's own domain, e.g. learn.gdgoau.com for gdg-oau (one per community). Added by its
+ * Owner or an Admin (or a Super Admin); attached to the Vercel project through Vercel's API.
+ * PENDING until Vercel reports it verified and correctly configured AND it serves Lenigo over HTTPS
+ * (see services/domains.ts). Only ACTIVE domains route or redirect anywhere.
+ */
+export const communityDomains = pgTable(
+  "community_domains",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    communityId: uuid("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    /** Lowercase ASCII hostname, no port or trailing dot. */
+    hostname: text("hostname").notNull(),
+    status: domainStatus("status").notNull().default("PENDING"),
+    /** DNS records the owner must add, as Vercel last reported them. */
+    records: jsonb("records").$type<{ type: string; name: string; value: string }[]>().notNull().default([]),
+    lastError: text("last_error"),
+    /** Consecutive failed checks while ACTIVE; two in a row sends it back to PENDING. */
+    failedChecks: integer("failed_checks").notNull().default(0),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("community_domains_hostname_key").on(t.hostname),
+    uniqueIndex("community_domains_community_key").on(t.communityId),
+  ],
+).enableRLS();
+
 export const communityMembers = pgTable(
   "community_members",
   {

@@ -16,6 +16,8 @@ import {
   workshops,
 } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { activeDomainFor } from "@/server/domain-routing";
+import { spaceBase } from "@/lib/paths";
 import { canSendEmail, sendEmail } from "@/server/email/send";
 import NotificationEmail, { type NotificationEmailProps } from "@/emails/notification";
 
@@ -58,7 +60,11 @@ async function placeOf(spaceId: string) {
     .innerJoin(communities, eq(communities.id, spaces.communityId))
     .where(eq(spaces.id, spaceId))
     .limit(1);
-  return p ? { ...p, base: `${app()}/c/${p.cSlug}/${p.sSlug}`, label: `${p.cName} · ${p.sName}` } : null;
+  if (!p) return null;
+  // On the community's live domain when it has one (its pages there have no /c/<community> prefix).
+  const domain = await activeDomainFor(p.cSlug).catch(() => null);
+  const base = (domain ? `https://${domain}` : app()) + spaceBase(domain ? p.cSlug : null, p.cSlug, p.sSlug);
+  return { ...p, base, label: `${p.cName} · ${p.sName}` };
 }
 
 const nameOf = async (userId: string | null) => {

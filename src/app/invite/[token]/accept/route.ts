@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { fromThisSite, requestOrigin } from "@/lib/request-origin";
 import { createClient } from "@supabase/supabase-js";
 import { and, eq, gt, isNotNull } from "drizzle-orm";
 import { db } from "@/server/db";
@@ -24,14 +25,14 @@ import { hashToken, ONE_CLICK_TTL_MS, redeemInvite } from "@/server/services/inv
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const origin = request.nextUrl.origin;
+  const origin = requestOrigin(request);
   const page = (error?: string) =>
     NextResponse.redirect(`${origin}/invite/${encodeURIComponent(token)}${error ? `?error=${error}` : ""}`, 303);
 
   // Only our own page may post here. Browsers mark that with Sec-Fetch-Site: same-origin; Origin is a
   // fallback for older ones (a strict referrer policy can turn Origin into "null", so it isn't enough alone).
   const site = request.headers.get("sec-fetch-site");
-  const sameOrigin = site ? site === "same-origin" : request.headers.get("origin") === origin;
+  const sameOrigin = site ? site === "same-origin" : fromThisSite(request, { requireOrigin: true });
   if (!sameOrigin) return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   if (!env.SUPABASE_SECRET_KEY) return page("one_click_off");
   if (await getSessionUser()) return page(); // already signed in: the page's own Accept button applies

@@ -18,6 +18,7 @@ import {
   type User,
 } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { communityOrigin } from "@/server/domain-routing";
 import { logActivity } from "@/server/activity";
 import { fail, type CommunityAccess, type SpaceAccess } from "@/server/auth/access";
 import {
@@ -39,7 +40,10 @@ const SPACE_RANK: Record<SpaceRole, number> = { LEAD: 4, MANAGER: 3, MENTOR: 2, 
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const newToken = () => randomBytes(24).toString("base64url");
-export const inviteUrl = (token: string) => `${env.NEXT_PUBLIC_APP_URL}/invite/${token}`;
+/** On the community's own domain when it has one, so the invitee signs in there. */
+/** On the community's live domain when it has one. Pass the transaction when inside one. */
+export const inviteUrl = async (token: string, communitySlug: string, tx?: Pick<typeof db, "select">) =>
+  `${await communityOrigin(communitySlug, env.NEXT_PUBLIC_APP_URL, tx)}/invite/${token}`;
 
 type CreateInviteInput = {
   email?: string | null;
@@ -65,6 +69,7 @@ export async function createCommunityInvite(
   }
   return insertInvite(access.user, {
     communityId: access.community.id,
+    communitySlug: access.community.slug,
     spaceId: null,
     communityRole: role,
     spaceRole: null,
@@ -85,6 +90,7 @@ export async function createSpaceInvite(
   const placement = trackId ? await checkInvitePlacement(access, role, trackId, tier ?? "BEGINNER") : null;
   return insertInvite(access.user, {
     communityId: access.community.id,
+    communitySlug: access.community.slug,
     spaceId: access.space.id,
     communityRole: null,
     spaceRole: role,
@@ -143,6 +149,7 @@ export async function insertInvite(
   actor: User,
   v: {
     communityId: string;
+    communitySlug: string;
     spaceId: string | null;
     communityRole: CommunityRole | null;
     spaceRole: SpaceRole | null;
@@ -150,7 +157,7 @@ export async function insertInvite(
     tier?: LevelTier | null;
     label: string;
   } & CreateInviteInput,
-  tx: Pick<typeof db, "insert" | "update"> = db,
+  tx: Pick<typeof db, "insert" | "update" | "select"> = db,
 ): Promise<CreatedInvite> {
   const token = newToken();
   const email = v.email?.trim().toLowerCase() || null;
@@ -192,12 +199,13 @@ export async function insertInvite(
     tx as typeof db,
   );
 
-  const url = inviteUrl(token);
+  const url = await inviteUrl(token, v.communitySlug, tx);
   if (email && v.sendEmail !== false) {
     const mail: InviteMail = {
       inviteId: row.id,
       email,
       token,
+      url,
       place: v.label,
       role: (v.spaceRole ?? v.communityRole)!,
       inviter: actor.name ?? actor.email,
@@ -223,6 +231,8 @@ type InviteMail = {
   inviteId: string;
   email: string;
   token: string;
+  /** The invite link (without the one-click key). */
+  url: string;
   place: string;
   role: CommunityRole | SpaceRole;
   inviter: string;
@@ -271,9 +281,9 @@ export async function sendInviteEmail(
   m: InviteMail,
   tx: Pick<typeof db, "update"> = db,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!canSendEmail()) return sendSupabaseCode(m.email, m.token);
+  if (!canSendEmail()) return sendSupabaseCode(m.email, m.url);
 
-  let url = inviteUrl(m.token);
+  let url = m.url;
   const oneClick = oneClickInvites() && !(await hasLenigoAccount(m.email));
   if (oneClick) {
     const key = newToken();
@@ -289,7 +299,7 @@ export async function sendInviteEmail(
 }
 
 /** Fallback: Supabase's own mailer sends a sign-in code; the email's button opens the invite page. */
-async function sendSupabaseCode(email: string, token: string): Promise<{ ok: boolean; error?: string }> {
+async function sendSupabaseCode(email: string, url: string): Promise<{ ok: boolean; error?: string }> {
   const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -297,7 +307,7 @@ async function sendSupabaseCode(email: string, token: string): Promise<{ ok: boo
     email,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: inviteUrl(token),
+      emailRedirectTo: url,
     },
   });
   return error ? { ok: false, error: error.message } : { ok: true };
@@ -431,7 +441,7 @@ export async function resendInvite(
       tx,
     );
     const [names] = await tx
-      .select({ community: communities.name, space: spaces.name, track: tracks.title, level: levels.title })
+      .select({ community: communities.name, communitySlug: communities.slug, space: spaces.name, track: tracks.title, level: levels.title })
       .from(communities)
       .leftJoin(spaces, inv.spaceId ? eq(spaces.id, inv.spaceId) : sql`false`)
       .leftJoin(tracks, inv.trackId ? eq(tracks.id, inv.trackId) : sql`false`)
@@ -443,6 +453,7 @@ export async function resendInvite(
       inviteId: inv.id,
       email: inv.email,
       token,
+      url: await inviteUrl(token, names?.communitySlug ?? "", tx),
       place:
         (names?.space ? `${names.community} · ${names.space}` : (names?.community ?? "Lenigo")) +
         (names?.track ? ` · ${names.track} (${names.level ?? LEVEL_LABEL[inv.tier ?? "BEGINNER"]})` : ""),
@@ -455,7 +466,7 @@ export async function resendInvite(
   const res = await sendInviteEmail(mail);
   // Didn't go out: undo the cooldown so it can be resent straight away.
   if (!res.ok) await db.update(invites).set({ lastSentAt: mail.previousSentAt }).where(eq(invites.id, inviteId));
-  return { id: inviteId, url: inviteUrl(token), emailed: res.ok, emailError: res.error };
+  return { id: inviteId, url: mail.url, emailed: res.ok, emailError: res.error };
 }
 
 /* ── Preview & redeem ──────────────────────────────────────────────── */

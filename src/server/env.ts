@@ -58,6 +58,24 @@ const schema = z.object({
       }
       return s;
     }),
+  /**
+   * Custom domains (server-only, never NEXT_PUBLIC_). A Vercel access token that can manage this
+   * project's domains, the project's id, and the team id if the project belongs to a team. Without
+   * the token and project id, communities can't add a domain.
+   */
+  VERCEL_TOKEN: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  VERCEL_PROJECT_ID: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  VERCEL_TEAM_ID: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  VERCEL_API_URL: z.string().url().default("https://api.vercel.com"),
   /** Comma-separated emails promoted to SUPER_ADMIN on sign-in. Bootstraps the Global House. */
   SUPER_ADMIN_EMAILS: z
     .string()

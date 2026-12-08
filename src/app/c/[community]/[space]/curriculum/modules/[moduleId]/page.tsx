@@ -11,6 +11,8 @@ import { space as rules } from "@/lib/permissions";
 import { formatMinutes } from "@/lib/dates";
 import { trackingFor } from "@/lib/video";
 import { cn } from "@/lib/utils";
+import { getHome } from "@/server/home";
+import { spaceBase } from "@/lib/paths";
 
 export const metadata = { title: "Edit module" };
 
@@ -21,7 +23,7 @@ export default async function ModuleEditorPage({ params }: { params: Promise<{ c
   const access = await pageSpaceRole(c, s, rules.canEditCurriculum);
   const data = await guard(() => getModuleEditor(access, moduleId));
   const { module: mod, level, track, branches, resources, checkpoints } = data;
-  const base = `/c/${c}/${s}`;
+  const base = spaceBase(await getHome(), c, s);
   const videos = resources.filter((r) => r.type === "VIDEO");
 
   const checklist = [
